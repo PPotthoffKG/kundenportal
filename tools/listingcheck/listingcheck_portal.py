@@ -13,7 +13,7 @@ Daten (JSON):
   themen: [{titel, potenzial: hoch|mittel|gering, satz, schritt}]
   reihenfolge: [Sätze]
   aktiv, nicht_aktiv: [{asin, name, status?, texte, bilder, aplus, suchbegriffe, potenzial, vorschlag}]
-     texte/bilder/aplus/suchbegriffe: gut | ausbaufaehig | fehlt
+     texte/bilder/aplus/suchbegriffe: gut | ausbaufaehig | fehlt | ungeprueft
      verkauft_von (optional): wer den Artikel gerade auf amazon.de verkauft (Verkäufer im Kaufbereich)
   optional: quelle, aktiv_titel, aktiv_note, nicht_aktiv_note, potenzial_hinweis (eigene Sätze, z. B. bei Marken ohne eigenen Verkauf)
 
@@ -40,7 +40,7 @@ table.t td.vor{font-size:var(--t-fein);color:var(--ink-soft);min-width:220px}
 @media print{table.t{break-inside:auto!important}table.t thead{display:table-header-group}}
 """
 
-STUFE = {"gut": "passt", "ausbaufaehig": "ausbaufähig", "fehlt": "fehlt"}
+STUFE = {"gut": "passt", "ausbaufaehig": "ausbaufähig", "fehlt": "fehlt", "ungeprueft": "nicht geprüft"}
 POT = {"hoch": "Potenzial hoch", "mittel": "Potenzial mittel", "gering": "Potenzial gering"}
 AMPEL_POT = {"hoch": "y", "mittel": "n", "gering": "g"}
 
