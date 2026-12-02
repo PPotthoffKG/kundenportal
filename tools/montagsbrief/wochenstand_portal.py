@@ -116,6 +116,8 @@ for k in KZ:
     if k.get("ampel") not in RANG:
         k["ampel"] = ""
 alle_b = BEREICHE + [b for b in dict.fromkeys(k.get("bereich") for k in KZ) if b and b not in BEREICHE]
+# Bereiche, die nur Tabellen haben (z. B. „Länder“, „Produkte“), erscheinen auf „Alle Werte“
+alle_b += [b for b in dict.fromkeys(t.get("bereich") for t in (D.get("tabellen") or [])) if b and b not in alle_b]
 GRUPPEN = {b: [k for k in KZ if k.get("bereich") == b] for b in alle_b}
 schlimmste = lambda ks: max((k["ampel"] for k in ks), key=lambda a: RANG[a], default="")
 ZF = D.get("zusammenfassung") or {}
@@ -483,6 +485,14 @@ if D.get("art") == "monatsauswertung":
              ("als in der Vorwoche", "als im Vormonat"), ("Vorwoche ", "Vormonat "), ("diese Woche ", "dieser Monat "),
              ("Montagsbrief ", "Monatsauswertung ")]
     for a, b in MONAT:
+        s1, aw = s1.replace(a, b), aw.replace(a, b)
+# Anlass (z. B. Black Friday Woche) im selben Rahmen: Daten mit "art": "anlass", Name des Anlasses in woche.kw
+if D.get("art") == "anlass":
+    ANLASS = [("Das Wichtigste der Woche", "Das Wichtigste auf einen Blick"), ("Was diese Woche fehlt", "Was bei diesem Anlass fehlt"),
+              ("Für diese Woche liegt", "Für diesen Anlass liegt"), ("Vergleich mit Vorwoche und Vorjahreswoche", "Vergleich mit demselben Anlass im Vorjahr"),
+              ("Mehr Umsatz als in der Vorwoche", "Mehr Umsatz als im Vorjahr"), ("Weniger Umsatz als in der Vorwoche", "Weniger Umsatz als im Vorjahr"),
+              ("Vorwoche ", "Vorjahr "), ("diese Woche ", "dieses Jahr "), ("Montagsbrief ", "Auswertung ")]
+    for a, b in ANLASS:
         s1, aw = s1.replace(a, b), aw.replace(a, b)
 for name, inhalt in (("seite1.html", s1), ("alle-werte.html", aw), ("zusammenfassung.txt", "\n".join(saetze()) + "\n")):
     p = os.path.join(OUTD, name)
