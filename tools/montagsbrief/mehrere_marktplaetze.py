@@ -149,7 +149,7 @@ def f(x, n=0):
 def geld(x, z="€", n=None):
     if x is None:
         return "–"
-    n = (0 if abs(x) >= 100 else 2) if n is None else n
+    n = (0 if abs(x) >= 100 or x == 0 else 2) if n is None else n
     return f"{f(x, n)} {z}"
 
 
@@ -378,7 +378,8 @@ if WB:
     gj, gp, gv = ges(jetzt), ges(vorp), ges(vorj)
     def g_u(g):
         return g["umsatz"] if g else None
-    mit_w = [m for m in eu_wb if jetzt[m["kurz"]]]      # Länder mit Werbezahlen; fehlende werden nicht erwähnt
+    mit_w = [m for m in eu_wb if jetzt[m["kurz"]] and jetzt[m["kurz"]]["kosten"] > 0]   # Länder mit Werbung; fehlende werden nicht erwähnt
+    null_w = [m for m in eu_wb if jetzt[m["kurz"]] and jetzt[m["kurz"]]["kosten"] == 0]  # in diesem Zeitraum keine Kampagnen
     if mit_w and gj is not None:
         b_eur = sum(x for x in (brutto_eur(m, "jetzt") for m in ALLE) if x is not None) if all(brutto_eur(m, "jetzt") is not None for m in ALLE) else None
         kz.append({"bereich": WB_B, "name": "Werbekosten Europa", "wert": geld(gj["kosten"]),
@@ -417,7 +418,7 @@ if WB:
             if all(z[i] == "–" for z in zz):
                 del kopf_w[i]
                 for z in zz: del z[i]
-        ohne = [m["name"] for m in ALLE if m["kurz"] in (WB.get("ohne_kampagnen") or [])]
+        ohne = [m["name"] for m in ALLE if m["kurz"] in (WB.get("ohne_kampagnen") or []) or m in null_w]
         tabellen.append({"bereich": WB_B, "titel": "Werbung je Land", "kopf": kopf_w, "zeilen": zz,
                          "note": "Werte wie in der Werbekonsole. Umsatz aus Werbung: Verkäufe, die Amazon einer Anzeige zuordnet (brutto). „Je 100 € Umsatz aus Werbung“: Werbekosten geteilt durch Umsatz aus Werbung. „Je 100 € Gesamtumsatz“: Werbekosten geteilt durch den gesamten Umsatz des Landes (brutto, in Euro, wie Amazon den Umsatz aus Werbung zählt). Großbritannien: von Amazon in Euro umgerechnet."
                          + (f" Keine Werbekampagnen in: {', '.join(ohne)}." if ohne else "")})
