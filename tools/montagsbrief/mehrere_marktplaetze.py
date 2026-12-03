@@ -115,6 +115,12 @@ AKTIV = [m for m in MP if m["kurz"] in WERTE and WERTE[m["kurz"]]["jetzt"] and W
 WB = json.load(open(os.path.join(os.path.dirname(os.path.abspath(KONF)), K["werbung"]), encoding="utf-8")) if K.get("werbung") else None
 
 
+def _summe(werte):
+    """Kosten immer; Umsatz aus Werbung nur, wenn er für jeden Tag/Monat vorliegt."""
+    return {"kosten": sum(w[0] for w in werte),
+            "umsatz": None if any(w[1] is None for w in werte) else sum(w[1] for w in werte)}
+
+
 def werbung(kurz, von, bis):
     """Werbekosten und Werbeumsatz im Zeitraum: aus Tageswerten, sonst aus ganzen Monaten; None, wenn nicht vollständig vorhanden."""
     if not WB or kurz not in WB["laender"]:
@@ -122,13 +128,13 @@ def werbung(kurz, von, bis):
     L = WB["laender"][kurz]
     tage = [(von + dt.timedelta(i)).isoformat() for i in range((bis - von).days + 1)]
     if all(t in L["T"] for t in tage):
-        return {"kosten": sum(L["T"][t][0] for t in tage), "umsatz": sum(L["T"][t][1] for t in tage)}
+        return _summe([L["T"][t] for t in tage])
     if von.day == 1 and (bis + dt.timedelta(1)).day == 1:
         ms, d = [], von
         while d <= bis:
             ms.append(monat_von(d)); d = monat_grenzen(d.year, d.month)[1] + dt.timedelta(1)
         if all(m in L["M"] for m in ms):
-            return {"kosten": sum(L["M"][m][0] for m in ms), "umsatz": sum(L["M"][m][1] for m in ms)}
+            return _summe([L["M"][m] for m in ms])
     return None
 
 
@@ -365,34 +371,42 @@ if WB:
     vorp = {m["kurz"]: werbung(m["kurz"], VP[0], VP[1]) for m in eu_wb} if VP else {}
     vorj = {m["kurz"]: werbung(m["kurz"], VJ[0], VJ[1]) for m in eu_wb} if VJ else {}
     def ges(d):
-        return None if not d or any(v is None for v in d.values()) else {"kosten": sum(v["kosten"] for v in d.values()), "umsatz": sum(v["umsatz"] for v in d.values())}
+        if not d or any(v is None for v in d.values()):
+            return None
+        return {"kosten": sum(v["kosten"] for v in d.values()),
+                "umsatz": None if any(v["umsatz"] is None for v in d.values()) else sum(v["umsatz"] for v in d.values())}
     gj, gp, gv = ges(jetzt), ges(vorp), ges(vorj)
-    if eu_wb and gj is None:
-        luecken_w.append({"was": "Werbekosten und Werbeumsatz", "warum": "Für diesen Zeitraum liegen die Werbezahlen nicht vor"})
-    elif eu_wb:
+    def g_u(g):
+        return g["umsatz"] if g else None
+    mit_w = [m for m in eu_wb if jetzt[m["kurz"]]]      # Länder mit Werbezahlen; fehlende werden nicht erwähnt
+    if mit_w and gj is not None:
         b_eur = sum(x for x in (brutto_eur(m, "jetzt") for m in ALLE) if x is not None) if all(brutto_eur(m, "jetzt") is not None for m in ALLE) else None
         kz.append({"bereich": WB_B, "name": "Werbekosten Europa", "wert": geld(gj["kosten"]),
                    "vergleich": vergl_text(gj["kosten"], gp["kosten"] if gp else None, gv["kosten"] if gv else None)})
-        kz.append({"bereich": WB_B, "name": "Umsatz aus Werbung Europa", "wert": geld(gj["umsatz"]),
-                   "vergleich": vergl_text(gj["umsatz"], gp["umsatz"] if gp else None, gv["umsatz"] if gv else None)})
-        acos, acos_p, acos_v = pz(gj["kosten"], gj["umsatz"]), pz(gp["kosten"], gp["umsatz"]) if gp else None, pz(gv["kosten"], gv["umsatz"]) if gv else None
-        kz.append({"bereich": WB_B, "name": "Werbekosten je 100 € Umsatz aus Werbung", "wert": f(acos, 1) + " %" if acos is not None else "–",
+        if gj["umsatz"] is not None:
+            kz.append({"bereich": WB_B, "name": "Umsatz aus Werbung Europa", "wert": geld(gj["umsatz"]),
+                       "vergleich": vergl_text(gj["umsatz"], g_u(gp), g_u(gv))})
+        acos, acos_p, acos_v = pz(gj["kosten"], gj["umsatz"]), pz(gp["kosten"], g_u(gp)) if gp else None, pz(gv["kosten"], g_u(gv)) if gv else None
+        if acos is not None:
+          kz.append({"bereich": WB_B, "name": "Werbekosten je 100 € Umsatz aus Werbung", "wert": f(acos, 1) + " %",
                    "vergleich": " · ".join(x for x in [f"{WORT_VP} {f(acos_p, 1)} %" if acos_p is not None else "", f"Vorjahr {f(acos_v, 1)} %" if acos_v is not None else ""] if x)})
         tacos = pz(gj["kosten"], b_eur)
         kz.append({"bereich": WB_B, "name": "Werbekosten je 100 € Gesamtumsatz", "wert": f(tacos, 1) + " %" if tacos is not None else "–"})
         vergleich_kz += [{"gruppe": "Werbung", "name": "Werbekosten Europa", "wert": round(gj["kosten"], 2), "einheit": "€"},
-                         {"gruppe": "Werbung", "name": "Umsatz aus Werbung Europa", "wert": round(gj["umsatz"], 2), "einheit": "€"},
+                         {"gruppe": "Werbung", "name": "Umsatz aus Werbung Europa", "wert": round(gj["umsatz"], 2) if gj["umsatz"] is not None else None, "einheit": "€"},
                          {"gruppe": "Werbung", "name": "Werbekosten je 100 € Umsatz aus Werbung", "wert": round(acos, 2) if acos is not None else None, "einheit": "%"},
                          {"gruppe": "Werbung", "name": "Werbekosten je 100 € Gesamtumsatz", "wert": round(tacos, 2) if tacos is not None else None, "einheit": "%"}]
+    if mit_w:
         kopf_w = [["Land", ""], ["Werbekosten", "r"], ["Umsatz aus Werbung", "r"], ["Je 100 € Umsatz aus Werbung", "r"], ["Je 100 € Gesamtumsatz", "r"]]
         if VP:
             kopf_w.append([f"Werbekosten {WORT_VP}", "r"])
         if VJ:
             kopf_w.append(["Werbekosten Vorjahr", "r"])
         zz = []
-        for m in eu_wb:
+        for m in mit_w:
             j, be = jetzt[m["kurz"]], brutto_eur(m, "jetzt")
-            z = [m["name"], geld(j["kosten"]), geld(j["umsatz"]), f(pz(j["kosten"], j["umsatz"]), 1) + " %", (f(pz(j["kosten"], be), 1) + " %") if be else "–"]
+            a_ = pz(j["kosten"], j["umsatz"])
+            z = [m["name"], geld(j["kosten"]), geld(j["umsatz"]), (f(a_, 1) + " %") if a_ is not None else "–", (f(pz(j["kosten"], be), 1) + " %") if be else "–"]
             if VP:
                 z.append(geld(vorp[m["kurz"]]["kosten"]) if vorp.get(m["kurz"]) else "–")
             if VJ:
@@ -423,14 +437,15 @@ if NA:
     w_us = werbung("us", VON, BIS) if any(m["kurz"] == "us" for m in NA) else None
     if WB and "us" in WB["laender"] and any(m["kurz"] == "us" for m in NA):
         if w_us is None:
-            luecken_w.append({"was": "Werbezahlen USA", "warum": "Für diesen Zeitraum liegen die Werbezahlen nicht vor"})
+            pass   # fehlende Werbezahlen werden nicht erwähnt
         else:
             wp = werbung("us", VP[0], VP[1]) if VP else None
             wv = werbung("us", VJ[0], VJ[1]) if VJ else None
             us_b = WERTE["us"]["jetzt"]["brutto"]
             kz.append({"bereich": NA_B, "name": "Werbekosten USA", "wert": geld(w_us["kosten"], "$"),
                        "vergleich": vergl_text(w_us["kosten"], wp["kosten"] if wp else None, wv["kosten"] if wv else None, "$")})
-            kz.append({"bereich": NA_B, "name": "Umsatz aus Werbung USA", "wert": geld(w_us["umsatz"], "$")})
+            if w_us["umsatz"] is not None:
+                kz.append({"bereich": NA_B, "name": "Umsatz aus Werbung USA", "wert": geld(w_us["umsatz"], "$")})
             a_ = w_us["kosten"] / w_us["umsatz"] * 100 if w_us["umsatz"] else None
             t_ = w_us["kosten"] / us_b * 100 if us_b else None
             kz.append({"bereich": NA_B, "name": "Werbekosten je 100 $ Umsatz aus Werbung USA", "wert": f(a_, 1) + " %" if a_ is not None else "–"})
