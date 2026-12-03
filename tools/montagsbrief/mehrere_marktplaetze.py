@@ -233,17 +233,17 @@ for m in ALLE + NA:
 
 # ---------------------------------------------------------------- Tabellen
 tabellen = []
-kopf_l = [["Land", ""], ["Umsatz brutto", "r"], ["Umsatz netto", "r"], ["Netto in Euro", "r"]]
+kopf_l = [["Land", ""], ["Umsatz netto", "r"], ["Netto in Euro", "r"]]
 if VP:
     kopf_l.append([WORT_VP + " (netto €)", "r"])
 if VJ:
     kopf_l += [["Vorjahr (netto €)", "r"], ["Zum Vorjahr", "r"]]
-kopf_l += [["Packungen", "r"], ["Bestellungen", "r"], ["Besuche", "r"], ["Packungen je 100 Besuche", "r"]]
+kopf_l += [["Packungen", "r"], ["Besuche", "r"], ["Je 100 Besuche", "r"]]
 def laender_zeilen(ms):
   zeilen = []
   for m in ms:
     w = WERTE[m["kurz"]]; j = w["jetzt"]
-    z = [m["name"] + ("" if m["waehrung"] == "EUR" else f" ({m['waehrung']})"), geld(j["brutto"], m["zeichen"]), geld(j["netto"], m["zeichen"]), geld(j["netto_eur"])]
+    z = [m["name"] + ("" if m["waehrung"] == "EUR" else f" ({m['waehrung']})"), geld(j["netto"], m["zeichen"]), geld(j["netto_eur"])]
     if VP:
         z.append(geld(w["vp"]["netto_eur"]) if w["vp"] else "–")
     if VJ:
@@ -251,13 +251,13 @@ def laender_zeilen(ms):
             z += [geld(w["vj"]["netto_eur"]), vz(proz(j["netto_eur"], w["vj"]["netto_eur"]))]
         else:
             z += ["–", "–"]
-    z += [f(j["einheiten"]), f(j["bestellungen"]), f(j["besuche"]), f(j["conv"], 1)]
+    z += [f(j["einheiten"]), f(j["besuche"]), f(j["conv"], 1)]
     zeilen.append(z)
   return zeilen
 
 
 zeilen = laender_zeilen(ALLE)
-note = "Netto = brutto geteilt durch die Umsatzsteuer des Landes. Andere Währungen mit dem EZB-Monatsdurchschnitt in Euro umgerechnet."
+note = "Netto = brutto geteilt durch die Umsatzsteuer des Landes. Je 100 Besuche: verkaufte Packungen je 100 Besuche. Andere Währungen mit dem EZB-Monatsdurchschnitt in Euro umgerechnet."
 ohne_vj = [m["name"] for m in ALLE if not m.get("vorjahr", True)]
 if ohne_vj and VJ:
     note += f" Ohne Vorjahresvergleich: {', '.join(ohne_vj)}."
@@ -384,7 +384,7 @@ if WB:
                          {"gruppe": "Werbung", "name": "Umsatz aus Werbung Europa", "wert": round(gj["umsatz"], 2), "einheit": "€"},
                          {"gruppe": "Werbung", "name": "Werbekosten je 100 € Umsatz aus Werbung", "wert": round(acos, 2) if acos is not None else None, "einheit": "%"},
                          {"gruppe": "Werbung", "name": "Werbekosten je 100 € Gesamtumsatz", "wert": round(tacos, 2) if tacos is not None else None, "einheit": "%"}]
-        kopf_w = [["Land", ""], ["Werbekosten", "r"], ["Umsatz aus Werbung", "r"], ["je 100 € Umsatz aus Werbung", "r"], ["Gesamtumsatz brutto in Euro", "r"], ["je 100 € Gesamtumsatz", "r"]]
+        kopf_w = [["Land", ""], ["Werbekosten", "r"], ["Umsatz aus Werbung", "r"], ["Je 100 € Umsatz aus Werbung", "r"], ["Je 100 € Gesamtumsatz", "r"]]
         if VP:
             kopf_w.append([f"Werbekosten {WORT_VP}", "r"])
         if VJ:
@@ -392,20 +392,20 @@ if WB:
         zz = []
         for m in eu_wb:
             j, be = jetzt[m["kurz"]], brutto_eur(m, "jetzt")
-            z = [m["name"], geld(j["kosten"]), geld(j["umsatz"]), f(pz(j["kosten"], j["umsatz"]), 1) + " %", geld(be), (f(pz(j["kosten"], be), 1) + " %") if be else "–"]
+            z = [m["name"], geld(j["kosten"]), geld(j["umsatz"]), f(pz(j["kosten"], j["umsatz"]), 1) + " %", (f(pz(j["kosten"], be), 1) + " %") if be else "–"]
             if VP:
                 z.append(geld(vorp[m["kurz"]]["kosten"]) if vorp.get(m["kurz"]) else "–")
             if VJ:
                 z.append(geld(vorj[m["kurz"]]["kosten"]) if vorj.get(m["kurz"]) else "–")
             zz.append(z)
             vergleich_kz.append({"gruppe": m["name"], "name": "Werbekosten", "wert": round(j["kosten"], 2), "einheit": "€"})
-        for i in range(len(kopf_w) - 1, 5, -1):   # Vergleichsspalten ohne einen einzigen Wert weglassen
+        for i in range(len(kopf_w) - 1, 4, -1):   # Vergleichsspalten ohne einen einzigen Wert weglassen
             if all(z[i] == "–" for z in zz):
                 del kopf_w[i]
                 for z in zz: del z[i]
         ohne = [m["name"] for m in ALLE if m["kurz"] in (WB.get("ohne_kampagnen") or [])]
         tabellen.append({"bereich": WB_B, "titel": "Werbung je Land", "kopf": kopf_w, "zeilen": zz,
-                         "note": "Werte wie in der Werbekonsole. Umsatz aus Werbung: Verkäufe, die Amazon einer Anzeige zuordnet (brutto). „Je 100 € Umsatz aus Werbung“: Werbekosten geteilt durch Umsatz aus Werbung. „Je 100 € Gesamtumsatz“: Werbekosten geteilt durch den gesamten Umsatz des Landes (brutto, in Euro). Großbritannien: von Amazon in Euro umgerechnet."
+                         "note": "Werte wie in der Werbekonsole. Umsatz aus Werbung: Verkäufe, die Amazon einer Anzeige zuordnet (brutto). „Je 100 € Umsatz aus Werbung“: Werbekosten geteilt durch Umsatz aus Werbung. „Je 100 € Gesamtumsatz“: Werbekosten geteilt durch den gesamten Umsatz des Landes (brutto, in Euro, wie Amazon den Umsatz aus Werbung zählt). Großbritannien: von Amazon in Euro umgerechnet."
                          + (f" Keine Werbekampagnen in: {', '.join(ohne)}." if ohne else "")})
 
 # ---------------------------------------------------------------- USA und Kanada (eigener Teil)
@@ -446,13 +446,14 @@ if NA:
 
 # ---------------------------------------------------------------- Drei Sätze (Entwurf, werden vor dem Ablegen gelesen)
 saetze = []
+WANN = ('im ' + TITEL) if ART == 'monatsauswertung' else ('in der ' + TITEL) if ART == 'wochenstand' else f'im Zeitraum {TITEL} ({VON:%d.%m.}–{BIS:%d.%m.%Y})'
 if eu_n is not None:
-    if eu_vj:
-        saetze.append(f"Die Euro-Länder kamen {('im ' + TITEL) if ART == 'monatsauswertung' else ('in der ' + TITEL) if ART == 'wochenstand' else f'im Zeitraum {TITEL} ({VON:%d.%m.}–{BIS:%d.%m.%Y})'} auf {geld(eu_n)} netto, {vz(proz(eu_vj_now, eu_vj)).replace('+', '')} {'mehr' if eu_vj_now >= eu_vj else 'weniger'} als im Vorjahr.".replace("−", ""))
-    elif eu_vp:
-        saetze.append(f"Die Euro-Länder kamen auf {geld(eu_n)} netto, {vz(proz(eu_n, eu_vp)).replace('+', '').replace('−', '')} {'mehr' if eu_n >= eu_vp else 'weniger'} als im {WORT_VP}.")
+    if eu_vj and eu_vj_now >= eu_vj:
+        saetze.append(f"Die Euro-Länder kamen {WANN} auf {geld(eu_n)} netto, {vz(proz(eu_vj_now, eu_vj)).replace('+', '')} {'mehr' if eu_vj_now >= eu_vj else 'weniger'} als im Vorjahr.".replace("−", ""))
+    elif eu_vp and eu_n >= eu_vp:
+        saetze.append(f"Die Euro-Länder kamen {WANN} auf {geld(eu_n)} netto, {vz(proz(eu_n, eu_vp)).replace('+', '')} mehr als im {WORT_VP}.")
     else:
-        saetze.append(f"Die Euro-Länder kamen auf {geld(eu_n)} netto.")
+        saetze.append(f"Die Euro-Länder kamen {WANN} auf {geld(eu_n)} netto.")
 wachs = [(m, proz(WERTE[m['kurz']]['jetzt']['netto'], WERTE[m['kurz']]['vj']['netto'])) for m in EURO_VJ
          if VJ and WERTE[m['kurz']]['vj'] and WERTE[m['kurz']]['vj']['brutto'] > 0 and eu_n and WERTE[m['kurz']]['jetzt']['netto'] >= 0.05 * eu_n]
 wachs = [x for x in wachs if x[1] is not None]
@@ -462,7 +463,9 @@ if wachs:
         saetze.append(f"Am stärksten zugelegt hat {m['name']} mit {vz(p_).replace('+', '')} mehr Umsatz als im Vorjahr.")
 if gesamt_art:
     top = max(gesamt_art.items(), key=lambda x: x[1]["einheiten"])
-    name = TITEL_A.get(top[0], top[0]).split("|")[0].split(",")[0].strip()
+    import re as _re
+    name = _re.split(r"\s[|–-]\s|,|\s\(", TITEL_A.get(top[0], top[0]))[0].strip()
+    name = " ".join(w.capitalize() if w.isupper() and len(w) > 3 else w for w in name.split()[:6])
     saetze.append(f"Meistverkauft in Europa war {name} mit {f(top[1]['einheiten'])} Packungen.")
 
 # ---------------------------------------------------------------- Ausgabe
