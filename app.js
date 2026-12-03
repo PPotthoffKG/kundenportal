@@ -420,7 +420,7 @@
     S.zaehler = { entscheidungen: e.count || 0, aufgaben: a.count || 0 };
     return S.zaehler;
   }
-  const ART = { wochenstand: "Montagsbrief", monatsauswertung: "Monatsauswertung", terminnotiz: "Terminnotiz", listingcheck: "Listing-Check", konzept: "Konzept" };
+  const ART = { wochenstand: "Montagsbrief", monatsauswertung: "Monatsauswertung", terminnotiz: "Terminnotiz", listingcheck: "Listing-Check", konzept: "Konzept", anlass: "Anlass" };
   const werteName = (r) => (r.art === "listingcheck" ? "Alle Artikel" : "Alle Werte");
   // Kunden mit Vendor und Seller bekommen getrennte Berichte je Kanal; sonst ist kanal leer.
   const KANAL = { vendor: "Vendor", seller: "Seller" };
@@ -446,7 +446,7 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   }
   const monatText = (m) => (m ? `${MONATE[+m.slice(5) - 1]} ${m.slice(0, 4)}` : "Ohne Zeitraum");
-  const ART_RANG = { monatsauswertung: 0, wochenstand: 1, terminnotiz: 2, listingcheck: 3, konzept: 4 };
+  const ART_RANG = { anlass: 0, monatsauswertung: 1, wochenstand: 2, terminnotiz: 3, listingcheck: 4, konzept: 5 };
   function nachMonaten(liste) {
     const map = new Map();
     for (const r of liste) { const m = monatVon(r); if (!map.has(m)) map.set(m, []); map.get(m).push(r); }
@@ -653,8 +653,8 @@
     const [z, { data }] = await Promise.all([zaehlerKunde(), kq("berichte").select("id,art,kanal,titel,zeitraum,zeitraum_start,freigegeben_am").order("zeitraum_start", { ascending: false })]);
     // kanal: undefined = alle Berichte dieser Art (Kunden mit einem Kanal), sonst nur dieser Kanal
     const von = (art, kanal) => (data || []).filter((r) => r.art === art && (kanal === undefined || (r.kanal || null) === kanal));
-    const vgl = (art, text) => { const ks = [...new Set(von(art).map((r) => r.kanal || null))]; return ks.map((k) => (von(art, ks.some((x) => x) ? k : undefined).length > 1 ? `<a class="textlink" href="#/vergleich/${art === "wochenstand" ? "woche" : "monat"}${k ? "." + k : ""}">${text}${k ? " " + KANAL[k] : ""}</a>` : "")).filter(Boolean); };
-    const links = [...vgl("wochenstand", "Wochen vergleichen"), ...vgl("monatsauswertung", "Monate vergleichen")];
+    const vgl = (art, text) => { const ks = [...new Set(von(art).map((r) => r.kanal || null))]; return ks.map((k) => (von(art, ks.some((x) => x) ? k : undefined).length > 1 ? `<a class="textlink" href="#/vergleich/${art === "wochenstand" ? "woche" : art === "anlass" ? "anlass" : "monat"}${k ? "." + k : ""}">${text}${k ? " " + KANAL[k] : ""}</a>` : "")).filter(Boolean); };
+    const links = [...vgl("wochenstand", "Wochen vergleichen"), ...vgl("monatsauswertung", "Monate vergleichen"), ...vgl("anlass", "Anlässe vergleichen")];
     const block = (h, l) => `<section class="block"><h2>${esc(h)}</h2><ul class="register">${l.map((r) => zeile({ href: `#/berichte/${r.id}`, art: esc((ART[r.art] || "Bericht") + (KANAL[r.kanal] ? " " + KANAL[r.kanal] : "")), titel: zeitraumText(r), tun: "Lesen" })).join("")}</ul></section>`;
     const inhalt = (data || []).length ? (links.length ? `<p class="nach vergleiche">${links.join(" · ")}</p>` : "") + monatsBloecke(data, block) : "";
     rahmen({ titel: "Berichte", aktiv: "berichte", zaehler: z, buehne: buehneSeite({ titel: "Berichte", unter: t("Alles, was wir Ihnen geschickt haben", "Alles, was wir dir geschickt haben") }),
@@ -672,8 +672,8 @@
     // art: "woche" | "monat", bei getrennten Kanälen mit Zusatz ".vendor" bzw. ".seller"
     const [grund, kanalTeil] = String(art || "woche").split(".");
     const kanal = KANAL[kanalTeil] ? kanalTeil : null;
-    const db = grund === "monat" ? "monatsauswertung" : "wochenstand";
-    const wortBasis = grund === "monat" ? ["Monat", "Monate"] : ["Woche", "Wochen"];
+    const db = grund === "monat" ? "monatsauswertung" : grund === "anlass" ? "anlass" : "wochenstand";
+    const wortBasis = grund === "monat" ? ["Monat", "Monate"] : grund === "anlass" ? ["Anlass", "Anlässe"] : ["Woche", "Wochen"];
     const wort = kanal ? [wortBasis[0], `${wortBasis[1]} ${KANAL[kanal]}`] : wortBasis;
     let q = kq("berichte").select("id,zeitraum,zeitraum_start,kennzahlen").eq("art", db);
     q = kanal ? q.eq("kanal", kanal) : q;
@@ -1341,7 +1341,7 @@
         return await ({ entscheidungen: internEntscheidungen, anliegen: internAnliegen, dateien: internDateien, aufgaben: internAufgaben, roadmap: internRoadmap, werkzeuge: internWerkzeuge, preise: internPreise, zugaenge: internZugaenge, protokoll: internProtokoll }[b] || internBerichte)();
       }
       laedt(a === "vergleich" ? "berichte" : a || "");
-      if (a === "vergleich") return await vergleich(/^(woche|monat)(\.(vendor|seller))?$/.test(b || "") ? b : "woche", c, d);
+      if (a === "vergleich") return await vergleich(/^(woche|monat|anlass)(\.(vendor|seller))?$/.test(b || "") ? b : "woche", c, d);
       if (a === "berichte" && b) return await berichtAnzeigen(b, false, c === "werte");
       if (a === "entscheidungen" && b) return await entscheidungAnzeigen(b);
       if (a === "aufgaben" && b) return await aufgabeAnzeigen(b);

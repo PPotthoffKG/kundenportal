@@ -1,5 +1,5 @@
 // Kundenportal PPotthoff – Ablage für Bauskripte und Abruf-Agent.
-// Legt Berichte (HTML + PDF) und ihre Entscheidungen als Entwurf ab.
+// Legt Berichte (HTML + PDF) und ihre Entscheidungen als Entwurf ab, seit 02.12.2026 auch Dateien (aktion "datei").
 // Schutz: eigener Ablage-Schlüssel im Header „x-ablage-schluessel“ (nur Hash in der Datenbank).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -39,6 +39,32 @@ Deno.serve(async (req) => {
   try { e = await req.json(); } catch { return antwort(400, { fehler: "JSON erwartet" }); }
   const kanal = kanalVon(e);
   if (kanal === undefined) return antwort(400, { fehler: "kanal muss vendor oder seller sein" });
+
+  // Datei unter „Dateien“ ablegen (von uns an den Kunden). Unsichtbar, außer sichtbar=true.
+  if (e.aktion === "datei") {
+    if (!e.kunde_slug || !e.name || !e.b64) return antwort(400, { fehler: "kunde_slug, name und b64 nötig" });
+    const { data: k } = await db.from("kunden").select("id").eq("slug", e.kunde_slug).maybeSingle();
+    if (!k) return antwort(404, { fehler: "Kunde unbekannt" });
+    const name = String(e.name).normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\-]+/g, "_").slice(0, 120);
+    if (!name || name.startsWith(".")) return antwort(400, { fehler: "Dateiname ungültig" });
+    let bytes: Uint8Array;
+    try { bytes = b64zuBytes(e.b64); } catch { return antwort(400, { fehler: "b64 ungültig" }); }
+    if (!bytes.length || bytes.length > 25 * 1024 * 1024) return antwort(400, { fehler: "Datei leer oder größer als 25 MB" });
+    const mime = typeof e.mime === "string" && e.mime ? e.mime : "application/octet-stream";
+    const pfad = `${k.id}/von-uns/${Date.now()}-${name}`;
+    const up = await db.storage.from("dateien").upload(pfad, bytes, { contentType: mime, upsert: false });
+    if (up.error) return antwort(500, { fehler: "Datei-Ablage: " + up.error.message });
+    const sichtbar = e.sichtbar === true;
+    const jetzt = new Date().toISOString();
+    const { data: d, error: fd } = await db.from("dateien").insert({
+      kunde_id: k.id, pfad, name, groesse: bytes.length, mime, richtung: "von_uns", notiz: e.notiz ?? null,
+      hochgeladen_von: null, hochgeladen_name: e.von_name ?? "Patrick",
+      sichtbar, sichtbar_am: sichtbar ? jetzt : null, sichtbar_von: null,
+    }).select("id,pfad,groesse,sichtbar").single();
+    if (fd) return antwort(500, { fehler: "Datei: " + fd.message });
+    await db.from("protokoll").insert({ kunde_id: k.id, aktion: "datei_abgelegt", objekt: d.id, details: { von: wer, name, sichtbar } });
+    return antwort(200, { ok: true, ...d });
+  }
 
   // Nur Kennzahlen nachtragen (Status und Dateien bleiben unverändert)
   if (e.aktion === "kennzahlen") {
@@ -83,7 +109,7 @@ Deno.serve(async (req) => {
   }
 
   // Art und Datum gehen in den Speicherpfad: nur feste Werte zulassen
-  if (!["wochenstand", "monatsauswertung", "terminnotiz", "listingcheck", "konzept"].includes(e.art)) return antwort(400, { fehler: "Art unbekannt" });
+  if (!["wochenstand", "monatsauswertung", "terminnotiz", "listingcheck", "konzept", "anlass"].includes(e.art)) return antwort(400, { fehler: "Art unbekannt" });
   if (typeof e.zeitraum_start !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(e.zeitraum_start)) {
     return antwort(400, { fehler: "zeitraum_start muss JJJJ-MM-TT sein" });
   }
@@ -95,7 +121,7 @@ Deno.serve(async (req) => {
   // mit anderem Zeitraum-Text, wird nichts überschrieben.
   // Konzepte: mehrere am selben Tag möglich; der Pfad bekommt eine Kennung aus dem Zeitraum-Text.
   const mehrere = e.art === "konzept";
-  const kennung = mehrere ? "-" + String(e.zeitraum).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 60) : "";
+  const kennung = mehrere ? "-" + String(e.zeitraum).normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 60) : "";
   let suche = mitKanal(db.from("berichte").select("id,status,zeitraum").eq("kunde_id", kunde.id).eq("art", e.art), kanal);
   suche = mehrere ? suche.eq("zeitraum", e.zeitraum) : suche.or(`zeitraum.eq.${JSON.stringify(e.zeitraum)},zeitraum_start.eq.${e.zeitraum_start}`);
   const { data: alle, error: fa } = await suche;
