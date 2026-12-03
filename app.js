@@ -1,5 +1,5 @@
 /* Kundenportal PPotthoff
-   Kundensicht nach G1 bis G4: Übersicht, Berichte, Entscheidungen, Aufgaben, Anliegen, Dateien, Roadmap, Werkzeuge.
+   Kundensicht nach G1 bis G4: Übersicht, Berichte, Entscheidungen, Aufgaben, Anliegen, Dateien, Preise, Roadmap, Werkzeuge.
    Interner Bereich (nur Team mit Zwei-Faktor): nicht gestaltet, übernimmt portal.css.
    Alle Zugriffsrechte liegen in der Datenbank (Zeilenregeln); die Oberfläche zeigt nur, was die Datenbank herausgibt.
    Teile, die die Migration vom 15.11. brauchen (S.g3), bleiben ohne sie unsichtbar. */
@@ -8,7 +8,7 @@
   const C = window.PORTAL;
   const sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, storageKey: "ppotthoff-portal" } });
   const app = document.getElementById("app");
-  const S = { user: null, mitglied: null, kunde: null, kunden: [], internKunde: null, g3: false, mehr: { roadmap: 0, werkzeuge: 0 } };
+  const S = { user: null, mitglied: null, kunde: null, kunden: [], internKunde: null, g3: false, mehr: { roadmap: 0, werkzeuge: 0, preise: 0 } };
   const KONTAKT = "kontakt@patrickpotthoff.de";
 
   // ---------- Hilfen ----------
@@ -121,7 +121,7 @@
 
   // ---------- Rahmen ----------
   const KUNDE_REITER = () => [["", "Übersicht"], ["berichte", "Berichte"], ["entscheidungen", "Entscheidungen"], ["aufgaben", "Aufgaben"], ["anliegen", "Anliegen"], ["dateien", "Dateien"],
-    ...(S.mehr.roadmap ? [["roadmap", "Roadmap"]] : []), ...(S.mehr.werkzeuge ? [["werkzeuge", "Werkzeuge"]] : [])];
+    ...(S.mehr.preise ? [["preise", "Preise"]] : []), ...(S.mehr.roadmap ? [["roadmap", "Roadmap"]] : []), ...(S.mehr.werkzeuge ? [["werkzeuge", "Werkzeuge"]] : [])];
 
   function rahmen({ titel, aktiv, buehne, inhalt, zaehler = {}, reiter = null }) {
     const team = S.mitglied?.rolle === "team" && !S.alsKunde;
@@ -375,11 +375,12 @@
       const { data: k } = await sb.from("kunden").select("*").eq("id", m.kunde_id).single();
       S.kunde = k;
       besuchMerken();
-      const [r, w] = await Promise.all([
+      const [r, w, p] = await Promise.all([
         sb.from("roadmap").select("id", { count: "exact", head: true }).eq("sichtbar", true).neq("status", "erledigt"),
         sb.from("werkzeuge").select("id", { count: "exact", head: true }),
+        sb.from("preisvergleiche").select("id", { count: "exact", head: true }),
       ]);
-      S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0 };
+      S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0 };
       if (route()[0].startsWith("intern")) location.hash = "#/";
     }
     if (frischAngemeldet) sb.rpc("angemeldet").then(() => {});
@@ -405,8 +406,8 @@
   async function kundensichtStarten() {
     if (!S.internKunde) return;
     S.alsKunde = true; S.kunde = S.internKunde;
-    const [r, w] = await Promise.all([kq("roadmap").select("id", { count: "exact", head: true }).neq("status", "erledigt"), kq("werkzeuge").select("id", { count: "exact", head: true })]);
-    S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0 };
+    const [r, w, p] = await Promise.all([kq("roadmap").select("id", { count: "exact", head: true }).neq("status", "erledigt"), kq("werkzeuge").select("id", { count: "exact", head: true }), kq("preisvergleiche").select("id", { count: "exact", head: true })]);
+    S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0 };
     S.fokusNachWechsel = false; geh("");
   }
   function kundensichtBeenden() { S.alsKunde = false; S.kunde = null; S.fokusNachWechsel = false; geh("intern"); }
@@ -974,6 +975,19 @@
     rahmen({ titel: "Werkzeuge", aktiv: "werkzeuge", zaehler: z, buehne: buehneSeite({ titel: "Werkzeuge", unter: "Werkzeuge von PPotthoff" }),
       inhalt: data?.length ? `<ul class="register ohne-art">${data.map((w) => `<li><a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer"><span class="titel">${esc(w.titel)}</span>${w.beschreibung ? `<span class="unter">${esc(w.beschreibung)}</span>` : ""}<span class="frist"></span><span class="tun">Öffnen</span></a></li>`).join("")}</ul>` : leer(`Für ${t("Sie", "dich")} sind noch keine Werkzeuge eingerichtet.`) });
   }
+  // Preisvergleich Amazon und Netz: jüngster Stand, interaktiv (preisvergleich.js). Das Team sieht in der Kundensicht
+  // auch Stände, die für den Kunden noch nicht freigegeben sind, mit Hinweis.
+  async function preiseSeite() {
+    const [z, { data }] = await Promise.all([zaehlerKunde(), kq("preisvergleiche").select("stand,titel,daten,sichtbar").order("stand", { ascending: false }).limit(1)]);
+    const pv = data?.[0];
+    rahmen({ titel: "Preise", aktiv: "preise", zaehler: z,
+      buehne: buehneSeite({ kennung: "Preisvergleich Amazon und Netz", titel: "Ein Produkt, viele Preise", unter: pv ? esc(pv.daten?.untertitel || `Stand ${datum(pv.stand)}`) : "" }),
+      inhalt: pv ? `<div id="pv-root"></div>` : leer("Es liegt noch kein Preisvergleich vor.") });
+    if (!pv) return;
+    if (!window.Preisvergleich) return alertLeise("Der Preisvergleich hat nicht geladen. Bitte die Seite neu laden.");
+    window.Preisvergleich.render(document.getElementById("pv-root"), pv.daten,
+      { hinweis: pv.sichtbar ? "" : `Nur für das Team: Dieser Stand ist für ${esc(S.kunde?.name || "den Kunden")} noch nicht freigegeben.` });
+  }
   async function werSiehtWas() {
     const team = S.mitglied?.rolle === "team" && !S.alsKunde;
     const z = team ? {} : await zaehlerKunde();
@@ -1010,7 +1024,7 @@
     ablageVerdrahten(id, async (box) => { const r = await hochladen(box, kundeId, richtung, null); if (r.ok.length && !r.fehl.length) { danach(); return null; } return r; });
   }
   // ---------- Interner Bereich ----------
-  const INTERN_REITER = [["intern", "Berichte"], ["intern/entscheidungen", "Antworten"], ["intern/anliegen", "Anliegen"], ["intern/dateien", "Dateien"], ["intern/aufgaben", "Aufgaben"], ["intern/roadmap", "Roadmap"], ["intern/werkzeuge", "Werkzeuge"], ["intern/zugaenge", "Zugänge"], ["intern/protokoll", "Protokoll"]];
+  const INTERN_REITER = [["intern", "Berichte"], ["intern/entscheidungen", "Antworten"], ["intern/anliegen", "Anliegen"], ["intern/dateien", "Dateien"], ["intern/aufgaben", "Aufgaben"], ["intern/roadmap", "Roadmap"], ["intern/werkzeuge", "Werkzeuge"], ["intern/preise", "Preise"], ["intern/zugaenge", "Zugänge"], ["intern/protokoll", "Protokoll"]];
   function kundenwahl() {
     return `<div class="leiste"><label class="feld"><span class="label">Kunde</span><select id="kw">${S.kunden.map((k) => `<option value="${k.id}" ${k.id === S.internKunde?.id ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label></div>`;
   }
@@ -1139,6 +1153,44 @@
     app.querySelectorAll("[data-umschalten]").forEach((b) => (b.onclick = async () => {
       await sb.from("werkzeuge").update({ aktiv: b.dataset.aktiv !== "true" }).eq("id", b.dataset.umschalten);
       internWerkzeuge();
+    }));
+  }
+
+  // Preisvergleiche: Stand als JSON-Datei hochladen (neu = für den Kunden unsichtbar), freigeben, zurückziehen, löschen.
+  async function internPreise() {
+    const k = S.internKunde;
+    const [z, { data }] = await Promise.all([zaehlerIntern(), sb.from("preisvergleiche").select("id,stand,titel,sichtbar,erstellt_am").eq("kunde_id", k.id).order("stand", { ascending: false })]);
+    rahmenAlt(`<div class="label kicker">Interner Bereich</div><h1>Preisvergleiche</h1><div style="margin-top:32px">${kundenwahl()}</div>
+      <p class="leise" style="max-width:640px;margin-top:16px">Der Kunde sieht im Reiter „Preise“ den jüngsten freigegebenen Stand. Neue Stände kommen unsichtbar an; ansehen über die Kundensicht.</p>
+      ${data?.length ? `<ul class="liste">${data.map((p, i) => `<li><div><div class="titel">Stand ${datum(p.stand)}${p.sichtbar ? '<span class="marke gruen">freigegeben</span>' : '<span class="marke">nicht freigegeben</span>'}${i === 0 ? "" : '<span class="marke">älter</span>'}</div><div class="unter">${esc(p.titel)} · hochgeladen ${zeit(p.erstellt_am)}</div></div><div class="aktionen"><button class="text" data-pv-frei="${p.id}" data-sichtbar="${p.sichtbar}">${p.sichtbar ? "Zurückziehen" : "Freigeben"}</button> <button class="text" data-pv-weg="${p.id}">Löschen</button></div></li>`).join("")}</ul>` : `<div class="leer">Noch kein Preisvergleich für ${esc(k.name)}.</div>`}
+      <section class="abschnitt"><div class="abschnitt-kopf"><h2>Stand hochladen</h2></div>
+      <form id="pvf" novalidate style="max-width:560px;margin-top:16px"><label class="feld"><span class="label">Datei (daten.json aus dem Preisvergleich)</span><input type="file" name="datei" accept="application/json,.json" required></label>
+      <p class="fein leise">Gibt es den Stichtag schon, wird er ersetzt und ist danach wieder unsichtbar.</p>
+      <button class="btn" type="submit">Hochladen</button><div class="m"></div></form></section>`,
+      INTERN_REITER, "intern/preise", z);
+    kundenwahlVerdrahten(internPreise);
+    const f = document.getElementById("pvf");
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const datei = f.datei.files[0];
+      if (!datei) return meldung(f.querySelector(".m"), "Bitte eine Datei auswählen.");
+      let d;
+      try { d = JSON.parse(await datei.text()); } catch { return meldung(f.querySelector(".m"), "Die Datei ist kein gültiges JSON."); }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d?.stand || "") || !Array.isArray(d?.produkte) || !d.produkte.length) return meldung(f.querySelector(".m"), "In der Datei fehlen „stand“ (JJJJ-MM-TT) oder „produkte“.");
+      const { error } = await sb.from("preisvergleiche").upsert({ kunde_id: k.id, stand: d.stand, titel: d.titel || "Preisvergleich Amazon und Netz", daten: d, sichtbar: false }, { onConflict: "kunde_id,stand" });
+      if (error) return meldung(f.querySelector(".m"), fehlerText(error));
+      internPreise();
+    };
+    app.querySelectorAll("[data-pv-frei]").forEach((b) => (b.onclick = async () => {
+      const { error } = await sb.from("preisvergleiche").update({ sichtbar: b.dataset.sichtbar !== "true" }).eq("id", b.dataset.pvFrei);
+      if (error) return alertLeise(fehlerText(error));
+      internPreise();
+    }));
+    app.querySelectorAll("[data-pv-weg]").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.sicher !== "1") { b.dataset.sicher = "1"; b.textContent = "Wirklich löschen?"; return; }
+      const { error } = await sb.from("preisvergleiche").delete().eq("id", b.dataset.pvWeg);
+      if (error) return alertLeise(fehlerText(error));
+      internPreise();
     }));
   }
 
@@ -1286,7 +1338,7 @@
         if (!b) return await internBerichte();
         if (b === "vorschau" && c) return await berichtAnzeigen(c, true, d === "werte");
         if (b === "anliegen" && c) return await internAnliegenAnzeigen(c);
-        return await ({ entscheidungen: internEntscheidungen, anliegen: internAnliegen, dateien: internDateien, aufgaben: internAufgaben, roadmap: internRoadmap, werkzeuge: internWerkzeuge, zugaenge: internZugaenge, protokoll: internProtokoll }[b] || internBerichte)();
+        return await ({ entscheidungen: internEntscheidungen, anliegen: internAnliegen, dateien: internDateien, aufgaben: internAufgaben, roadmap: internRoadmap, werkzeuge: internWerkzeuge, preise: internPreise, zugaenge: internZugaenge, protokoll: internProtokoll }[b] || internBerichte)();
       }
       laedt(a === "vergleich" ? "berichte" : a || "");
       if (a === "vergleich") return await vergleich(/^(woche|monat)(\.(vendor|seller))?$/.test(b || "") ? b : "woche", c, d);
@@ -1295,7 +1347,7 @@
       if (a === "aufgaben" && b) return await aufgabeAnzeigen(b);
       if (a === "anliegen" && b === "neu") return await anliegenNeu();
       if (a === "anliegen" && b) return await anliegenAnzeigen(b);
-      return await ({ "": uebersicht, berichte, entscheidungen, aufgaben, anliegen: anliegenSeite, dateien: dateienSeite, roadmap: roadmapSeite, werkzeuge }[a] || uebersicht)();
+      return await ({ "": uebersicht, berichte, entscheidungen, aufgaben, anliegen: anliegenSeite, dateien: dateienSeite, roadmap: roadmapSeite, werkzeuge, preise: preiseSeite }[a] || uebersicht)();
     } catch (e) {
       console.error(e);
       alertLeise("Etwas hat nicht geladen. Bitte die Seite neu laden.");

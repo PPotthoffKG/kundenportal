@@ -1,0 +1,52 @@
+/* Preisvergleich Amazon und Netz (Reiter „Preise“). Alles unter .pv, damit nichts in andere Seiten wirkt. */
+.pv{--pv-s1:var(--green);--pv-s2:#8a8475;--pv-s3:var(--green-soft);--pv-ok-bg:#dfe7e1;--pv-warn-bg:#f3e3da}
+.pv section{margin-top:var(--s12)}
+.pv section:first-child{margin-top:0}
+.pv .nr{font-size:var(--t-fein);color:var(--ink-soft);letter-spacing:.06em}
+.pv h2{font:300 var(--t-h2)/1.15 var(--serif);letter-spacing:-.01em;margin:var(--s1) 0 var(--s4);padding:0;border:0}
+.pv h2 em{font-style:italic}
+.pv h3{font:400 var(--t-h3)/1.3 var(--serif);margin:var(--s8) 0 var(--s3)}
+.pv p+p{margin-top:var(--s2)}
+.pv .schritte{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));border-top:1px solid var(--ink)}
+.pv .schritt{padding:var(--s4) var(--s6) var(--s4) 0;border-bottom:1px solid var(--rule)}
+.pv .schritt b{display:block;margin-bottom:6px;font-weight:600}
+.pv .schritt span{color:var(--ink-soft);font-size:var(--t-neben)}
+.pv .kasten{background:var(--paper);border:1px solid var(--rule);border-left:4px solid var(--green);padding:var(--s4) var(--s6);margin-top:var(--s6);font-size:var(--t-neben);max-width:none}
+.pv .steuer{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s6);align-items:end;margin-bottom:var(--s6)}
+.pv .steuer label{font-size:var(--t-fein);color:var(--ink-soft);display:flex;flex-direction:column;gap:var(--s1)}
+.pv select{font:inherit;font-size:var(--t-neben);padding:0 var(--s3);min-height:var(--tipp);border:1px solid var(--ink);background:var(--paper);color:var(--ink);min-width:220px;max-width:100%}
+.pv .schalter{display:inline-flex;border:1px solid var(--ink)}
+.pv .schalter button{font:inherit;font-size:var(--t-neben);border:0;background:var(--paper);color:var(--ink);padding:0 var(--s4);min-height:42px;cursor:pointer}
+.pv .schalter button[aria-pressed="true"]{background:var(--green);color:var(--on-green)}
+.pv .karte{background:var(--paper);border:1px solid var(--rule);padding:var(--s6) 28px;max-width:none}
+.pv .kacheln{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));margin-bottom:var(--s6);border-top:1px solid var(--ink)}
+.pv .kachel{padding:var(--s3) var(--s4) 14px 0;border-bottom:1px solid var(--rule)}
+.pv .kachel .l,.pv .kachel .u{font-size:var(--t-fein);color:var(--ink-soft)}
+.pv .kachel .w{font:400 30px/1.2 var(--serif);margin-top:2px}
+.pv .erkl{margin:var(--s1) 0 var(--s6);max-width:72ch}
+.pv .status{display:block;font:400 var(--t-lage)/1.3 var(--serif);padding-left:14px;margin-bottom:14px;border-left:4px solid var(--ink-soft)}
+.pv .status.ok{border-color:var(--green);color:var(--green)}
+.pv .status.warn{border-color:var(--critical);color:var(--critical)}
+.pv .status.neutral{border-color:var(--rule);color:var(--ink-soft)}
+.pv svg.chart{width:100%;height:auto;display:block}
+.pv .legende{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:var(--t-fein);color:var(--ink-soft);margin-top:var(--s2)}
+.pv .legende i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.pv .legende .strich{width:16px;height:0;border-top:2px dashed var(--ink);border-radius:0}
+.pv .legende .raute{width:10px;height:10px;background:var(--ink);transform:rotate(45deg);border-radius:0}
+.pv .tip{position:fixed;pointer-events:none;background:var(--green);color:var(--on-green);font-size:var(--t-fein);padding:var(--s2) var(--s3);opacity:0;transition:opacity .1s;max-width:280px;z-index:20}
+.pv table{width:100%;border-collapse:collapse;font-size:var(--t-neben)}
+.pv th,.pv td{padding:10px var(--s3);border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+.pv th{font-size:var(--t-fein);color:var(--ink-soft);font-weight:400;background:var(--paper);position:sticky;top:0;border-bottom:1px solid var(--ink)}
+.pv th.l,.pv td.l{text-align:left;white-space:normal}
+.pv td a{color:var(--green)}
+.pv .tab-wrap{overflow:auto;border:1px solid var(--rule);background:var(--paper)}
+.pv .klein{font-size:var(--t-fein);color:var(--ink-soft);margin-top:var(--s2)}
+.pv tr.klick{cursor:pointer}
+.pv tr.klick:hover td{background:var(--surface)}
+.pv tr.aktiv td{background:var(--surface-2)}
+.pv .pill{font-size:12px;padding:1px var(--s2);border:1px solid var(--rule);color:var(--ink-soft)}
+.pv .pill.akt{border-color:var(--critical);color:var(--critical)}
+.pv .quellen{border-top:1px solid var(--ink);padding-top:var(--s4);color:var(--ink-soft);font-size:var(--t-fein);margin-top:var(--s12)}
+.pv .quellen a{color:var(--green)}
+.pv .entwurf{border:1px solid var(--critical);color:var(--critical);padding:var(--s3) var(--s4);margin-bottom:var(--s6);font-size:var(--t-neben)}
+@media (max-width:700px){.pv .karte{padding:18px}.pv .kachel .w{font-size:24px}}
