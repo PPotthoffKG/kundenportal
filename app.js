@@ -1,5 +1,5 @@
 /* Kundenportal PPotthoff
-   Kundensicht nach G1 bis G4: Übersicht, Berichte, Entscheidungen, Aufgaben, Anliegen, Dateien, Preise, Roadmap, Werkzeuge.
+   Kundensicht nach G1 bis G4: Übersicht, Berichte, Entscheidungen, Aufgaben, Anliegen, Dateien, Preise, Kaufkasten, Roadmap, Werkzeuge.
    Interner Bereich (nur Team mit Zwei-Faktor): nicht gestaltet, übernimmt portal.css.
    Alle Zugriffsrechte liegen in der Datenbank (Zeilenregeln); die Oberfläche zeigt nur, was die Datenbank herausgibt.
    Teile, die die Migration vom 15.11. brauchen (S.g3), bleiben ohne sie unsichtbar. */
@@ -8,7 +8,7 @@
   const C = window.PORTAL;
   const sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, storageKey: "ppotthoff-portal" } });
   const app = document.getElementById("app");
-  const S = { user: null, mitglied: null, kunde: null, kunden: [], internKunde: null, g3: false, mehr: { roadmap: 0, werkzeuge: 0, preise: 0 } };
+  const S = { user: null, mitglied: null, kunde: null, kunden: [], internKunde: null, g3: false, mehr: { roadmap: 0, werkzeuge: 0, preise: 0, kaufkasten: 0 } };
   const KONTAKT = "kontakt@patrickpotthoff.de";
 
   // ---------- Hilfen ----------
@@ -121,7 +121,7 @@
 
   // ---------- Rahmen ----------
   const KUNDE_REITER = () => [["", "Übersicht"], ["berichte", "Berichte"], ["entscheidungen", "Entscheidungen"], ["aufgaben", "Aufgaben"], ["anliegen", "Anliegen"], ["dateien", "Dateien"],
-    ...(S.mehr.preise ? [["preise", "Preise"]] : []), ...(S.mehr.roadmap ? [["roadmap", "Roadmap"]] : []), ...(S.mehr.werkzeuge ? [["werkzeuge", "Werkzeuge"]] : [])];
+    ...(S.mehr.preise ? [["preise", "Preise"]] : []), ...(S.mehr.kaufkasten ? [["kaufkasten", "Kaufkasten"]] : []), ...(S.mehr.roadmap ? [["roadmap", "Roadmap"]] : []), ...(S.mehr.werkzeuge ? [["werkzeuge", "Werkzeuge"]] : [])];
 
   function rahmen({ titel, aktiv, buehne, inhalt, zaehler = {}, reiter = null }) {
     const team = S.mitglied?.rolle === "team" && !S.alsKunde;
@@ -375,12 +375,13 @@
       const { data: k } = await sb.from("kunden").select("*").eq("id", m.kunde_id).single();
       S.kunde = k;
       besuchMerken();
-      const [r, w, p] = await Promise.all([
+      const [r, w, p, kk] = await Promise.all([
         sb.from("roadmap").select("id", { count: "exact", head: true }).eq("sichtbar", true).neq("status", "erledigt"),
         sb.from("werkzeuge").select("id", { count: "exact", head: true }),
         sb.from("preisvergleiche").select("id", { count: "exact", head: true }),
+        sb.from("kaufkasten_staende").select("id", { count: "exact", head: true }),
       ]);
-      S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0 };
+      S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0, kaufkasten: kk.count || 0 };
       if (route()[0].startsWith("intern")) location.hash = "#/";
     }
     if (frischAngemeldet) sb.rpc("angemeldet").then(() => {});
@@ -406,8 +407,8 @@
   async function kundensichtStarten() {
     if (!S.internKunde) return;
     S.alsKunde = true; S.kunde = S.internKunde;
-    const [r, w, p] = await Promise.all([kq("roadmap").select("id", { count: "exact", head: true }).neq("status", "erledigt"), kq("werkzeuge").select("id", { count: "exact", head: true }), kq("preisvergleiche").select("id", { count: "exact", head: true })]);
-    S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0 };
+    const [r, w, p, kk] = await Promise.all([kq("roadmap").select("id", { count: "exact", head: true }).neq("status", "erledigt"), kq("werkzeuge").select("id", { count: "exact", head: true }), kq("preisvergleiche").select("id", { count: "exact", head: true }), kq("kaufkasten_staende").select("id", { count: "exact", head: true })]);
+    S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0, kaufkasten: kk.count || 0 };
     S.fokusNachWechsel = false; geh("");
   }
   function kundensichtBeenden() { S.alsKunde = false; S.kunde = null; S.fokusNachWechsel = false; geh("intern"); }
@@ -988,6 +989,38 @@
     window.Preisvergleich.render(document.getElementById("pv-root"), pv.daten,
       { hinweis: pv.sichtbar ? "" : `Nur für das Team: Dieser Stand ist für ${esc(S.kunde?.name || "den Kunden")} noch nicht freigegeben.` });
   }
+  // Kaufkasten-Monitoring: jüngster Stand mit Vergleich zum vorigen, interaktiv (kaufkasten.js). Wie bei den Preisen
+  // sieht das Team in der Kundensicht auch noch nicht freigegebene Stände, mit Hinweis.
+  async function alleZeilen(bauen) {
+    const out = [];
+    for (let von = 0; ; von += 1000) {
+      const { data, error } = await bauen().range(von, von + 999);
+      if (error) throw error;
+      out.push(...(data || []));
+      if (!data || data.length < 1000) return out;
+    }
+  }
+  async function kaufkastenSeite() {
+    const [z, { data: staende }] = await Promise.all([zaehlerKunde(), kq("kaufkasten_staende").select("stand,quelle,vendor_stand,sichtbar").order("stand", { ascending: false }).limit(2)]);
+    const st = staende?.[0], vor = staende?.[1];
+    rahmen({ titel: "Kaufkasten", aktiv: "kaufkasten", zaehler: z,
+      buehne: buehneSeite({ kennung: "Kaufkasten-Monitoring", titel: "Wer verkauft gerade?", unter: st ? `Stand ${datum(st.stand)}` : "" }),
+      inhalt: st ? `<div id="kk-root"><p class="leise">Lädt</p></div>` : leer("Es liegt noch kein Stand vor.") });
+    if (!st) return;
+    if (!window.Kaufkasten) return alertLeise("Das Kaufkasten-Monitoring hat nicht geladen. Bitte die Seite neu laden.");
+    const spalten = "asin,sku,titel,gruppe,in_seller,in_vendor,seller_preis,seller_bestand,seller_status,versandvorlage,versand_eigen,kk_preis,kk_versand,kk_inhaber,kk_abgeleitet,amazon_lieferbar,vendor_bestand,vendor_wartend,vendor_offen_po,seller_umsatz_30t";
+    const [werte, alt] = await Promise.all([
+      alleZeilen(() => kq("kaufkasten_werte").select(spalten).eq("stand", st.stand).order("asin")),
+      vor ? alleZeilen(() => kq("kaufkasten_werte").select("asin,kk_inhaber,kk_preis").eq("stand", vor.stand).order("asin")) : Promise.resolve([]),
+    ]);
+    const el = document.getElementById("kk-root");
+    if (!el) return;
+    window.Kaufkasten.render(el, { stand: st.stand, vendor_stand: st.vendor_stand, quelle: st.quelle, werte, vortag: vor ? new Map(alt.map((a) => [a.asin, a])) : null }, {
+      t,
+      hinweis: st.sichtbar ? "" : `Nur für das Team: Dieser Stand ist für ${esc(S.kunde?.name || "den Kunden")} noch nicht freigegeben.`,
+      verlauf: async (asin) => (await kq("kaufkasten_werte").select("stand,kk_inhaber,kk_preis,seller_preis,seller_bestand,amazon_lieferbar,vendor_bestand,vendor_wartend").eq("asin", asin).order("stand", { ascending: false }).limit(60)).data || [],
+    });
+  }
   async function werSiehtWas() {
     const team = S.mitglied?.rolle === "team" && !S.alsKunde;
     const z = team ? {} : await zaehlerKunde();
@@ -1024,7 +1057,7 @@
     ablageVerdrahten(id, async (box) => { const r = await hochladen(box, kundeId, richtung, null); if (r.ok.length && !r.fehl.length) { danach(); return null; } return r; });
   }
   // ---------- Interner Bereich ----------
-  const INTERN_REITER = [["intern", "Berichte"], ["intern/entscheidungen", "Antworten"], ["intern/anliegen", "Anliegen"], ["intern/dateien", "Dateien"], ["intern/aufgaben", "Aufgaben"], ["intern/roadmap", "Roadmap"], ["intern/werkzeuge", "Werkzeuge"], ["intern/preise", "Preise"], ["intern/zugaenge", "Zugänge"], ["intern/protokoll", "Protokoll"]];
+  const INTERN_REITER = [["intern", "Berichte"], ["intern/entscheidungen", "Antworten"], ["intern/anliegen", "Anliegen"], ["intern/dateien", "Dateien"], ["intern/aufgaben", "Aufgaben"], ["intern/roadmap", "Roadmap"], ["intern/werkzeuge", "Werkzeuge"], ["intern/preise", "Preise"], ["intern/kaufkasten", "Kaufkasten"], ["intern/zugaenge", "Zugänge"], ["intern/protokoll", "Protokoll"]];
   function kundenwahl() {
     return `<div class="leiste"><label class="feld"><span class="label">Kunde</span><select id="kw">${S.kunden.map((k) => `<option value="${k.id}" ${k.id === S.internKunde?.id ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select></label></div>`;
   }
@@ -1194,6 +1227,28 @@
     }));
   }
 
+  // Kaufkasten-Stände: neu = für den Kunden unsichtbar; freigeben, zurückziehen, löschen. Befüllt wird per Ablesung (Claude).
+  async function internKaufkasten() {
+    const k = S.internKunde;
+    const [z, { data }] = await Promise.all([zaehlerIntern(), sb.from("kaufkasten_staende").select("id,stand,quelle,notiz,vendor_stand,sichtbar,erstellt_am").eq("kunde_id", k.id).order("stand", { ascending: false })]);
+    rahmenAlt(`<div class="label kicker">Interner Bereich</div><h1>Kaufkasten</h1><div style="margin-top:32px">${kundenwahl()}</div>
+      <p class="leise" style="max-width:640px;margin-top:16px">Der Kunde sieht im Reiter „Kaufkasten“ den jüngsten freigegebenen Stand und den Verlauf über alle freigegebenen Stände. Neue Stände kommen unsichtbar an; ansehen über die Kundensicht.</p>
+      ${data?.length ? `<ul class="liste">${data.map((p, i) => `<li><div><div class="titel">Stand ${datum(p.stand)}${p.sichtbar ? '<span class="marke gruen">freigegeben</span>' : '<span class="marke">nicht freigegeben</span>'}${i === 0 ? "" : '<span class="marke">älter</span>'}</div><div class="unter">${esc(p.quelle === "manuell" ? "von Hand abgelesen" : p.quelle)}${p.vendor_stand ? ` · Vendor-Daten ${datum(p.vendor_stand)}` : ""} · angelegt ${zeit(p.erstellt_am)}${p.notiz ? ` · ${esc(p.notiz)}` : ""}</div></div><div class="aktionen"><button class="text" data-kk-frei="${p.id}" data-sichtbar="${p.sichtbar}">${p.sichtbar ? "Zurückziehen" : "Freigeben"}</button> <button class="text" data-kk-weg="${p.id}">Löschen</button></div></li>`).join("")}</ul>` : `<div class="leer">Noch kein Kaufkasten-Stand für ${esc(k.name)}.</div>`}`,
+      INTERN_REITER, "intern/kaufkasten", z);
+    kundenwahlVerdrahten(internKaufkasten);
+    app.querySelectorAll("[data-kk-frei]").forEach((b) => (b.onclick = async () => {
+      const { error } = await sb.from("kaufkasten_staende").update({ sichtbar: b.dataset.sichtbar !== "true" }).eq("id", b.dataset.kkFrei);
+      if (error) return alertLeise(fehlerText(error));
+      internKaufkasten();
+    }));
+    app.querySelectorAll("[data-kk-weg]").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.sicher !== "1") { b.dataset.sicher = "1"; b.textContent = "Wirklich löschen?"; return; }
+      const { error } = await sb.from("kaufkasten_staende").delete().eq("id", b.dataset.kkWeg);
+      if (error) return alertLeise(fehlerText(error));
+      internKaufkasten();
+    }));
+  }
+
   async function internAnliegen() {
     const k = S.internKunde;
     const [z, { data }] = await Promise.all([zaehlerIntern(), sb.from("anliegen").select("*").eq("kunde_id", k.id).order("aktualisiert", { ascending: false })]);
@@ -1338,7 +1393,7 @@
         if (!b) return await internBerichte();
         if (b === "vorschau" && c) return await berichtAnzeigen(c, true, d === "werte");
         if (b === "anliegen" && c) return await internAnliegenAnzeigen(c);
-        return await ({ entscheidungen: internEntscheidungen, anliegen: internAnliegen, dateien: internDateien, aufgaben: internAufgaben, roadmap: internRoadmap, werkzeuge: internWerkzeuge, preise: internPreise, zugaenge: internZugaenge, protokoll: internProtokoll }[b] || internBerichte)();
+        return await ({ entscheidungen: internEntscheidungen, anliegen: internAnliegen, dateien: internDateien, aufgaben: internAufgaben, roadmap: internRoadmap, werkzeuge: internWerkzeuge, preise: internPreise, kaufkasten: internKaufkasten, zugaenge: internZugaenge, protokoll: internProtokoll }[b] || internBerichte)();
       }
       laedt(a === "vergleich" ? "berichte" : a || "");
       if (a === "vergleich") return await vergleich(/^(woche|monat|anlass)(\.(vendor|seller))?$/.test(b || "") ? b : "woche", c, d);
@@ -1347,7 +1402,7 @@
       if (a === "aufgaben" && b) return await aufgabeAnzeigen(b);
       if (a === "anliegen" && b === "neu") return await anliegenNeu();
       if (a === "anliegen" && b) return await anliegenAnzeigen(b);
-      return await ({ "": uebersicht, berichte, entscheidungen, aufgaben, anliegen: anliegenSeite, dateien: dateienSeite, roadmap: roadmapSeite, werkzeuge, preise: preiseSeite }[a] || uebersicht)();
+      return await ({ "": uebersicht, berichte, entscheidungen, aufgaben, anliegen: anliegenSeite, dateien: dateienSeite, roadmap: roadmapSeite, werkzeuge, preise: preiseSeite, kaufkasten: kaufkastenSeite }[a] || uebersicht)();
     } catch (e) {
       console.error(e);
       alertLeise("Etwas hat nicht geladen. Bitte die Seite neu laden.");
