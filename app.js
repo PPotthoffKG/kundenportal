@@ -971,10 +971,13 @@
     rahmen({ titel: "Roadmap", aktiv: "roadmap", zaehler: z, buehne: buehneSeite({ titel: "Roadmap", unter: `Was wir gemeinsam vorhaben${stand ? ` · Stand ${datum(stand)}` : ""}` }),
       inhalt: data?.length ? gruppe("laeuft") + gruppe("geplant") + gruppe("spaeter") : leer("Die Roadmap wird gerade aufgebaut.") });
   }
+  // Das ERP der PPotthoff KG öffnet im selben Tab: Es hat oben „Zurück zum Kundenportal“, ein neuer Tab würde das Portal doppeln.
+  const ERP_ADRESSE = "https://ppotthoffkg.github.io/erp/";
+  const imSelbenTab = (url) => typeof url === "string" && url.startsWith(ERP_ADRESSE);
   async function werkzeuge() {
     const [z, { data }] = await Promise.all([zaehlerKunde(), kq("werkzeuge").select("*").order("reihenfolge")]);
     rahmen({ titel: "Werkzeuge", aktiv: "werkzeuge", zaehler: z, buehne: buehneSeite({ titel: "Werkzeuge", unter: "Werkzeuge von PPotthoff" }),
-      inhalt: data?.length ? `<ul class="register ohne-art">${data.map((w) => `<li><a href="${esc(w.url)}" target="_blank" rel="noopener noreferrer"><span class="titel">${esc(w.titel)}</span>${w.beschreibung ? `<span class="unter">${esc(w.beschreibung)}</span>` : ""}<span class="frist"></span><span class="tun">Öffnen</span></a></li>`).join("")}</ul>` : leer(`Für ${t("Sie", "dich")} sind noch keine Werkzeuge eingerichtet.`) });
+      inhalt: data?.length ? `<ul class="register ohne-art">${data.map((w) => `<li><a href="${esc(w.url)}" ${imSelbenTab(w.url) ? "" : 'target="_blank" rel="noopener noreferrer"'}><span class="titel">${esc(w.titel)}</span>${w.beschreibung ? `<span class="unter">${esc(w.beschreibung)}</span>` : ""}<span class="frist"></span><span class="tun">Öffnen</span></a></li>`).join("")}</ul>` : leer(`Für ${t("Sie", "dich")} sind noch keine Werkzeuge eingerichtet.`) });
   }
   // Preisvergleich Amazon und Netz: jüngster Stand, interaktiv (preisvergleich.js). Das Team sieht in der Kundensicht
   // auch Stände, die für den Kunden noch nicht freigegeben sind, mit Hinweis.
