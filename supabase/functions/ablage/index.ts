@@ -29,8 +29,20 @@ function mitKanal(q: any, kanal: string | null) {
   return kanal ? q.eq("kanal", kanal) : q.is("kanal", null);
 }
 
+// Umzug ins ERP (12.2026): Ist ABLAGE_WEITER_AN gesetzt (Adresse der ERP-Funktion „ablage“), geht jede Anfrage
+// unverändert dorthin (gleiche Schnittstelle, gleiche Ablage-Schlüssel). So müssen die anderen Chats am Umzugstag nichts ändern.
+const WEITER_AN = (Deno.env.get("ABLAGE_WEITER_AN") ?? "").trim();
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return antwort(405, { fehler: "Nur POST" });
+  if (WEITER_AN) {
+    const r = await fetch(WEITER_AN, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ablage-schluessel": req.headers.get("x-ablage-schluessel") ?? "" },
+      body: await req.text(),
+    });
+    return new Response(await r.text(), { status: r.status, headers: { "Content-Type": "application/json" } });
+  }
   const schluessel = req.headers.get("x-ablage-schluessel") ?? "";
   const { data: wer } = await db.rpc("ablage_schluessel_pruefen", { p_schluessel: schluessel });
   if (!wer) return antwort(401, { fehler: "Ablage-Schlüssel ungültig" });
