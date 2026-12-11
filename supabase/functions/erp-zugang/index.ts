@@ -6,7 +6,7 @@
 //   4. Einmal-Link für erp_email erzeugen (magiclink) und zurückgeben; das Portal öffnet ihn im Rahmen
 // Geheimnisse nur als Secrets im Portal-Projekt: ERP_URL, ERP_SERVICE_ROLE_KEY. Optional ERP_ADRESSE.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const PORTAL = "https://portal.ppotthoff.io";
 const ERP_ADRESSE = Deno.env.get("ERP_ADRESSE") ?? "https://erp.ppotthoff.io/";
@@ -22,7 +22,8 @@ const portal = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABAS
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return antwort({ fehler: "Nur POST" }, 405);
-  const erpUrl = Deno.env.get("ERP_URL"), erpKey = Deno.env.get("ERP_SERVICE_ROLE_KEY");
+  // Leerzeichen und Zeilenumbrüche (auch mitten im Schlüssel) und einen Schrägstrich am Ende entfernen: häufige Kopierfehler
+  const erpUrl = Deno.env.get("ERP_URL")?.trim().replace(/\/+$/, ""), erpKey = Deno.env.get("ERP_SERVICE_ROLE_KEY")?.replace(/\s+/g, "");
   if (!erpUrl || !erpKey) return antwort({ fehler: "Die Verbindung zum ERP ist noch nicht eingerichtet." }, 503);
 
   // 1. Wer ruft?
@@ -44,14 +45,22 @@ Deno.serve(async (req) => {
   // 3. Mitglied im ERP?
   const erp = createClient(erpUrl, erpKey, { auth: { persistSession: false } });
   const { data: uid, error: e1 } = await erp.rpc("portal_mitglied", { p_email: f.erp_email, p_mandant: f.erp_mandant_id });
-  if (e1) return antwort({ fehler: "Das ERP ist gerade nicht erreichbar." }, 502);
+  if (e1) {
+    // Nur Rechnername und Fehlercode ins Protokoll. Nie den Fehlertext: der kann Kopfzeilen samt Schlüssel enthalten
+    let host = "?"; try { host = new URL(erpUrl).host; } catch { host = "ungültige ERP_URL"; }
+    console.error("portal_mitglied fehlgeschlagen", host, e1.code ?? "ohne Code");
+    return antwort({ fehler: "Das ERP ist gerade nicht erreichbar." }, 502);
+  }
   if (!uid) return antwort({ fehler: "Das ERP-Konto ist für diesen Mandanten nicht eingerichtet." }, 403);
 
   // 4. Einmal-Link
   const { data: l, error: e2 } = await erp.auth.admin.generateLink({
     type: "magiclink", email: f.erp_email, options: { redirectTo: `${ERP_ADRESSE}?ziel=${encodeURIComponent(f.ziel)}` },
   });
-  if (e2 || !l?.properties?.action_link) return antwort({ fehler: "Die Anmeldung im ERP hat nicht geklappt." }, 502);
+  if (e2 || !l?.properties?.action_link) {
+    console.error("generateLink fehlgeschlagen", e2?.status ?? "ohne Status");
+    return antwort({ fehler: "Die Anmeldung im ERP hat nicht geklappt." }, 502);
+  }
   await portal.from("protokoll").insert({ user_id: user.id, kunde_id: kundeId, aktion: "erp_geoeffnet", objekt: "erp", details: { erp_mandant_id: f.erp_mandant_id } }).then(() => {}, () => {});
   return antwort({ link: l.properties.action_link });
 });
