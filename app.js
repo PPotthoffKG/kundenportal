@@ -8,7 +8,7 @@
   const C = window.PORTAL;
   const sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, storageKey: "ppotthoff-portal" } });
   const app = document.getElementById("app");
-  const S = { user: null, mitglied: null, kunde: null, kunden: [], internKunde: null, g3: false, mehr: { roadmap: 0, werkzeuge: 0, preise: 0, kaufkasten: 0 } };
+  const S = { user: null, mitglied: null, kunde: null, kunden: [], internKunde: null, g3: false, mehr: { roadmap: 0, werkzeuge: 0, preise: 0, kaufkasten: 0, erp: 0 } };
   const KONTAKT = "kontakt@patrickpotthoff.de";
 
   // ---------- Hilfen ----------
@@ -120,8 +120,9 @@
   const istNeu = (zeitpunkt) => !!(S.besuch?.vorher && zeitpunkt && new Date(zeitpunkt).getTime() > S.besuch.vorher);
 
   // ---------- Rahmen ----------
-  const KUNDE_REITER = () => [["", "Übersicht"], ["berichte", "Berichte"], ["entscheidungen", "Entscheidungen"], ["aufgaben", "Aufgaben"], ["anliegen", "Anliegen"], ["dateien", "Dateien"],
-    ...(S.mehr.preise ? [["preise", "Preise"]] : []), ...(S.mehr.kaufkasten ? [["kaufkasten", "Kaufkasten"]] : []), ...(S.mehr.roadmap ? [["roadmap", "Roadmap"]] : []), ...(S.mehr.werkzeuge ? [["werkzeuge", "Werkzeuge"]] : [])];
+  // Mit freigegebenem ERP ersetzt der Reiter „ERP“ den alten Reiter „Kaufkasten“ (die Buybox steckt im ERP)
+  const KUNDE_REITER = () => [["", "Übersicht"], ...(S.mehr.erp ? [["erp", "ERP"]] : []), ["berichte", "Berichte"], ["entscheidungen", "Entscheidungen"], ["aufgaben", "Aufgaben"], ["anliegen", "Anliegen"], ["dateien", "Dateien"],
+    ...(S.mehr.preise ? [["preise", "Preise"]] : []), ...(S.mehr.kaufkasten && !S.mehr.erp ? [["kaufkasten", "Kaufkasten"]] : []), ...(S.mehr.roadmap ? [["roadmap", "Roadmap"]] : []), ...(S.mehr.werkzeuge ? [["werkzeuge", "Werkzeuge"]] : [])];
 
   function rahmen({ titel, aktiv, buehne, inhalt, zaehler = {}, reiter = null }) {
     const team = S.mitglied?.rolle === "team" && !S.alsKunde;
@@ -375,13 +376,14 @@
       const { data: k } = await sb.from("kunden").select("*").eq("id", m.kunde_id).single();
       S.kunde = k;
       besuchMerken();
-      const [r, w, p, kk] = await Promise.all([
+      const [r, w, p, kk, erp] = await Promise.all([
         sb.from("roadmap").select("id", { count: "exact", head: true }).eq("sichtbar", true).neq("status", "erledigt"),
         sb.from("werkzeuge").select("id", { count: "exact", head: true }),
         sb.from("preisvergleiche").select("id", { count: "exact", head: true }),
         sb.from("kaufkasten_staende").select("id", { count: "exact", head: true }),
+        sb.from("erp_freigaben").select("id", { count: "exact", head: true }),
       ]);
-      S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0, kaufkasten: kk.count || 0 };
+      S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0, kaufkasten: kk.count || 0, erp: erp.count || 0 };
       if (route()[0].startsWith("intern")) location.hash = "#/";
     }
     if (frischAngemeldet) sb.rpc("angemeldet").then(() => {});
@@ -407,8 +409,8 @@
   async function kundensichtStarten() {
     if (!S.internKunde) return;
     S.alsKunde = true; S.kunde = S.internKunde;
-    const [r, w, p, kk] = await Promise.all([kq("roadmap").select("id", { count: "exact", head: true }).neq("status", "erledigt"), kq("werkzeuge").select("id", { count: "exact", head: true }), kq("preisvergleiche").select("id", { count: "exact", head: true }), kq("kaufkasten_staende").select("id", { count: "exact", head: true })]);
-    S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0, kaufkasten: kk.count || 0 };
+    const [r, w, p, kk, erp] = await Promise.all([kq("roadmap").select("id", { count: "exact", head: true }).neq("status", "erledigt"), kq("werkzeuge").select("id", { count: "exact", head: true }), kq("preisvergleiche").select("id", { count: "exact", head: true }), kq("kaufkasten_staende").select("id", { count: "exact", head: true }), kq("erp_freigaben").select("id", { count: "exact", head: true })]);
+    S.mehr = { roadmap: r.count || 0, werkzeuge: w.count || 0, preise: p.count || 0, kaufkasten: kk.count || 0, erp: erp.count || 0 };
     S.fokusNachWechsel = false; geh("");
   }
   function kundensichtBeenden() { S.alsKunde = false; S.kunde = null; S.fokusNachWechsel = false; geh("intern"); }
@@ -979,6 +981,26 @@
     rahmen({ titel: "Werkzeuge", aktiv: "werkzeuge", zaehler: z, buehne: buehneSeite({ titel: "Werkzeuge", unter: "Werkzeuge von PPotthoff" }),
       inhalt: data?.length ? `<ul class="register ohne-art">${data.map((w) => `<li><a href="${esc(w.url)}" ${imSelbenTab(w.url) ? "" : 'target="_blank" rel="noopener noreferrer"'}><span class="titel">${esc(w.titel)}</span>${w.beschreibung ? `<span class="unter">${esc(w.beschreibung)}</span>` : ""}<span class="frist"></span><span class="tun">Öffnen</span></a></li>`).join("")}</ul>` : leer(`Für ${t("Sie", "dich")} sind noch keine Werkzeuge eingerichtet.`) });
   }
+  // ERP im Rahmen (Stufe 2): Die Funktion erp-zugang prüft Freigabe und ERP-Mitgliedschaft und liefert einen Einmal-Link.
+  // Das ERP behält seine Seitenleiste; das Portalmenü bleibt oben. Ohne Freigabe kein Rahmen, sondern ein klarer Satz.
+  async function erpSeite() {
+    const z = await zaehlerKunde();
+    rahmen({ titel: "ERP", aktiv: "erp", zaehler: z, inhalt: `<div class="erp-rahmen" id="erp-rahmen"><p class="erp-laedt" role="status">ERP wird geöffnet …</p></div>` });
+    document.body.classList.add("erp-voll");
+    const ziel = document.getElementById("erp-rahmen");
+    const { data, error } = await sb.functions.invoke("erp-zugang", { body: S.alsKunde ? { kunde_id: S.kunde.id } : {} });
+    if (route()[0] !== "erp" || !ziel.isConnected) return;
+    let meldung = data?.fehler || "";
+    if (error && !meldung) { try { meldung = (await error.context?.json())?.fehler || ""; } catch { /* egal */ } }
+    if (!data?.link) {
+      ziel.innerHTML = `<div class="wrap">${leer(esc(meldung || "Das ERP konnte nicht geöffnet werden. Bitte später noch einmal versuchen."))}</div>`;
+      return;
+    }
+    ziel.innerHTML = `<iframe title="ERP" src="${esc(data.link)}" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe>`;
+    const f = ziel.querySelector("iframe");
+    const hoehe = () => { if (f.isConnected) f.style.height = Math.max(420, innerHeight - f.getBoundingClientRect().top) + "px"; else removeEventListener("resize", hoehe); };
+    hoehe(); addEventListener("resize", hoehe);
+  }
   // Preisvergleich Amazon und Netz: jüngster Stand, interaktiv (preisvergleich.js). Das Team sieht in der Kundensicht
   // auch Stände, die für den Kunden noch nicht freigegeben sind, mit Hinweis.
   async function preiseSeite() {
@@ -1385,6 +1407,7 @@
   // ---------- Router ----------
   async function rendern() {
     if (!S.mitglied) return;
+    document.body.classList.remove("erp-voll");
     const [a, b, c, d] = route();
     const team = S.mitglied.rolle === "team";
     try {
@@ -1405,7 +1428,7 @@
       if (a === "aufgaben" && b) return await aufgabeAnzeigen(b);
       if (a === "anliegen" && b === "neu") return await anliegenNeu();
       if (a === "anliegen" && b) return await anliegenAnzeigen(b);
-      return await ({ "": uebersicht, berichte, entscheidungen, aufgaben, anliegen: anliegenSeite, dateien: dateienSeite, roadmap: roadmapSeite, werkzeuge, preise: preiseSeite, kaufkasten: kaufkastenSeite }[a] || uebersicht)();
+      return await ({ "": uebersicht, berichte, entscheidungen, aufgaben, anliegen: anliegenSeite, dateien: dateienSeite, roadmap: roadmapSeite, werkzeuge, preise: preiseSeite, kaufkasten: kaufkastenSeite, erp: erpSeite }[a] || uebersicht)();
     } catch (e) {
       console.error(e);
       alertLeise("Etwas hat nicht geladen. Bitte die Seite neu laden.");
