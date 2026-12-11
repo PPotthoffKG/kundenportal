@@ -311,3 +311,11 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:var(--su
   a{text-decoration:none}
   .druckkopf{display:block;font-size:9pt;color:var(--ink-soft);margin-top:14pt;border-top:1px solid var(--rule);padding-top:6pt}
 }
+
+/* ERP im Rahmen (Stufe 2): volle Breite, ohne Fußzeile, der Rahmen füllt den Rest des Fensters */
+body.erp-voll .unten{padding:0}
+body.erp-voll .unten>.wrap{max-width:none;padding:0}
+body.erp-voll .fuss{display:none}
+.erp-rahmen iframe{display:block;width:100%;height:calc(100vh - 113px);border:0;background:var(--surface)}
+.erp-rahmen .erp-laedt{padding:var(--s8) var(--s6);color:var(--ink)}
+.erp-rahmen>.wrap{padding-top:var(--s8);padding-bottom:var(--s8)}
