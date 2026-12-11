@@ -312,10 +312,17 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:var(--su
   .druckkopf{display:block;font-size:9pt;color:var(--ink-soft);margin-top:14pt;border-top:1px solid var(--rule);padding-top:6pt}
 }
 
-/* ERP im Rahmen (Stufe 2): volle Breite, ohne Fußzeile, der Rahmen füllt den Rest des Fensters */
-body.erp-voll .unten{padding:0}
-body.erp-voll .unten>.wrap{max-width:none;padding:0}
-body.erp-voll .fuss{display:none}
-.erp-rahmen iframe{display:block;width:100%;height:calc(100vh - 113px);border:0;background:var(--surface)}
-.erp-rahmen .erp-laedt{padding:var(--s8) var(--s6);color:var(--ink)}
-.erp-rahmen>.wrap{padding-top:var(--s8);padding-bottom:var(--s8)}
+/* ERP im Rahmen (Stufe 2): schmale, dunkle Leiste in den Farben der ERP-Seitenleiste; der Rahmen füllt den Rest */
+body.erp-voll{background:#14161b}
+.erp-leiste{display:flex;align-items:center;gap:var(--s4);min-height:40px;padding:0 var(--s4);background:#080d25;color:#c3c9e6;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;border-bottom:1px solid rgba(255,255,255,.08)}
+.erp-leiste a{color:#c3c9e6;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:var(--tipp)}
+.erp-leiste a:hover{color:#fff;text-decoration:underline}
+.erp-leiste a:focus-visible{outline:2px solid #a9b8ff;outline-offset:2px}
+.erp-zurueck span{font-size:18px;line-height:1}
+.erp-kunde{color:#fff;font-weight:600}
+.erp-kunde::before{content:"·";color:#c3c9e6;font-weight:400;margin-right:var(--s4)}
+.erp-abmelden{margin-left:auto}
+.erp-rahmen iframe{display:block;width:100%;height:calc(100vh - 41px);border:0;background:#14161b}
+.erp-rahmen .erp-laedt,.erp-meldung{padding:var(--s8) var(--s6);color:#e8e9ec;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px}
+.erp-meldung a{color:#a9b8ff}
