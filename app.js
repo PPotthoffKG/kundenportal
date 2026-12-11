@@ -974,8 +974,8 @@
       inhalt: data?.length ? gruppe("laeuft") + gruppe("geplant") + gruppe("spaeter") : leer("Die Roadmap wird gerade aufgebaut.") });
   }
   // Das ERP der PPotthoff KG öffnet im selben Tab: Es hat oben „Zurück zum Kundenportal“, ein neuer Tab würde das Portal doppeln.
-  const ERP_ADRESSE = "https://ppotthoffkg.github.io/erp/";
-  const imSelbenTab = (url) => typeof url === "string" && url.startsWith(ERP_ADRESSE);
+  const ERP_ADRESSEN = ["https://erp.ppotthoff.io/", "https://ppotthoffkg.github.io/erp/"];
+  const imSelbenTab = (url) => typeof url === "string" && ERP_ADRESSEN.some((a) => url.startsWith(a));
   async function werkzeuge() {
     const [z, { data }] = await Promise.all([zaehlerKunde(), kq("werkzeuge").select("*").order("reihenfolge")]);
     rahmen({ titel: "Werkzeuge", aktiv: "werkzeuge", zaehler: z, buehne: buehneSeite({ titel: "Werkzeuge", unter: "Werkzeuge von PPotthoff" }),
