@@ -2,7 +2,8 @@
 // Aufruf aus dem Browser mit der Portal-Sitzung (Authorization: Bearer …). Ablauf:
 //   1. Portal-Nutzer prüfen (gültige Sitzung, Mitglied, nicht gesperrt)
 //   2. Freigabe in erp_freigaben suchen (Kunde + eigene Mail, aktiv); das Team gibt den Kunden der Kundensicht mit
-//   3. Im ERP prüfen, dass erp_email Mitglied des freigegebenen Mandanten ist (Funktion portal_mitglied)
+//   3. Im ERP prüfen, dass erp_email Mitglied des freigegebenen Mandanten ist (Funktion portal_mitglied);
+//      bei offener ERP-Einladung ohne Konto wird das Konto einmalig angelegt
 //   4. Einmal-Link für erp_email erzeugen (magiclink) und zurückgeben; das Portal öffnet ihn im Rahmen
 // Geheimnisse nur als Secrets im Portal-Projekt: ERP_URL, ERP_SERVICE_ROLE_KEY. Optional ERP_ADRESSE.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -51,7 +52,20 @@ Deno.serve(async (req) => {
     console.error("portal_mitglied fehlgeschlagen", host, e1.code ?? "ohne Code");
     return antwort({ fehler: "Das ERP ist gerade nicht erreichbar." }, 502);
   }
-  if (!uid) return antwort({ fehler: "Das ERP-Konto ist für diesen Mandanten nicht eingerichtet." }, 403);
+  let mitglied = uid;
+  if (!mitglied) {
+    // Eingeladen, aber noch nie im ERP angemeldet (Portal-Nutzer haben kein ERP-Passwort): Konto anlegen.
+    // Der Trigger einladung_einloesen macht daraus die Mitgliedschaft mit der eingeladenen Rolle.
+    const { data: e } = await erp.from("mitglied_einladung").select("rolle")
+      .eq("mandant_id", f.erp_mandant_id).eq("email", f.erp_email).is("angenommen_am", null).maybeSingle();
+    if (e) {
+      const { error: e3 } = await erp.auth.admin.createUser({ email: f.erp_email, email_confirm: true });
+      if (e3) console.error("createUser fehlgeschlagen", e3.status ?? "ohne Status");
+      const { data: neu } = await erp.rpc("portal_mitglied", { p_email: f.erp_email, p_mandant: f.erp_mandant_id });
+      mitglied = neu;
+    }
+  }
+  if (!mitglied) return antwort({ fehler: "Das ERP-Konto ist für diesen Mandanten nicht eingerichtet." }, 403);
 
   // 4. Einmal-Link
   const { data: l, error: e2 } = await erp.auth.admin.generateLink({
