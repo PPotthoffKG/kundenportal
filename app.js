@@ -984,16 +984,23 @@
   // ERP im Rahmen (Stufe 2): Die Funktion erp-zugang prüft Freigabe und ERP-Mitgliedschaft und liefert einen Einmal-Link.
   // Das ERP behält seine Seitenleiste; das Portalmenü bleibt oben. Ohne Freigabe kein Rahmen, sondern ein klarer Satz.
   async function erpSeite() {
-    const z = await zaehlerKunde();
-    rahmen({ titel: "ERP", aktiv: "erp", zaehler: z, inhalt: `<div class="erp-rahmen" id="erp-rahmen"><p class="erp-laedt" role="status">ERP wird geöffnet …</p></div>` });
+    // Eigene, schmale Leiste im Stil des ERP statt Portalkopf und Reitern: Das ERP bringt seine Navigation selbst mit
+    const kunde = S.kunde?.name || "";
+    app.innerHTML = `<a class="sprung" href="#inhalt">Zum Inhalt</a>${S.alsKunde ? `<div class="ansicht-hinweis" role="note"><div class="wrap"><span>Kundensicht ${esc(kunde)} · nur ansehen, nichts wird gesendet</span><button type="button" class="text" id="ansicht-ende">Zurück zum internen Bereich</button></div></div>` : ""}
+      <header class="erp-leiste"><a class="erp-zurueck" href="#/"><span aria-hidden="true">‹</span> Kundenportal</a><span class="erp-kunde">${esc(kunde)}</span><a href="#" id="abmelden" class="erp-abmelden">Abmelden</a></header>
+      <main id="inhalt" tabindex="-1" class="erp-rahmen"><p class="erp-laedt" role="status">ERP wird geöffnet …</p></main>`;
+    document.getElementById("abmelden").onclick = (e) => { e.preventDefault(); abmelden(); };
+    sprungVerdrahten();
+    const ende = document.getElementById("ansicht-ende"); if (ende) ende.onclick = kundensichtBeenden;
+    document.title = `ERP · ${kunde} · Kundenportal`;
     document.body.classList.add("erp-voll");
-    const ziel = document.getElementById("erp-rahmen");
+    const ziel = document.getElementById("inhalt");
     const { data, error } = await sb.functions.invoke("erp-zugang", { body: S.alsKunde ? { kunde_id: S.kunde.id } : {} });
     if (route()[0] !== "erp" || !ziel.isConnected) return;
     let meldung = data?.fehler || "";
     if (error && !meldung) { try { meldung = (await error.context?.json())?.fehler || ""; } catch { /* egal */ } }
     if (!data?.link) {
-      ziel.innerHTML = `<div class="wrap">${leer(esc(meldung || "Das ERP konnte nicht geöffnet werden. Bitte später noch einmal versuchen."))}</div>`;
+      ziel.innerHTML = `<div class="erp-meldung"><p>${esc(meldung || "Das ERP konnte nicht geöffnet werden. Bitte später noch einmal versuchen.")}</p><a href="#/">Zurück zur Übersicht</a></div>`;
       return;
     }
     ziel.innerHTML = `<iframe title="ERP" src="${esc(data.link)}" referrerpolicy="strict-origin-when-cross-origin" allow="clipboard-write"></iframe>`;
@@ -1421,7 +1428,7 @@
         if (b === "anliegen" && c) return await internAnliegenAnzeigen(c);
         return await ({ entscheidungen: internEntscheidungen, anliegen: internAnliegen, dateien: internDateien, aufgaben: internAufgaben, roadmap: internRoadmap, werkzeuge: internWerkzeuge, preise: internPreise, kaufkasten: internKaufkasten, zugaenge: internZugaenge, protokoll: internProtokoll }[b] || internBerichte)();
       }
-      laedt(a === "vergleich" ? "berichte" : a || "");
+      if (a !== "erp") laedt(a === "vergleich" ? "berichte" : a || "");
       if (a === "vergleich") return await vergleich(/^(woche|monat|anlass)(\.(vendor|seller))?$/.test(b || "") ? b : "woche", c, d);
       if (a === "berichte" && b) return await berichtAnzeigen(b, false, c === "werte");
       if (a === "entscheidungen" && b) return await entscheidungAnzeigen(b);

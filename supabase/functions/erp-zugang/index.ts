@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
 
   // 4. Einmal-Link
   const { data: l, error: e2 } = await erp.auth.admin.generateLink({
-    type: "magiclink", email: f.erp_email, options: { redirectTo: `${ERP_ADRESSE}?ziel=${encodeURIComponent(f.ziel)}` },
+    type: "magiclink", email: f.erp_email, options: { redirectTo: `${ERP_ADRESSE}?mandant=${f.erp_mandant_id}&ziel=${encodeURIComponent(f.ziel)}` },
   });
   if (e2 || !l?.properties?.action_link) {
     console.error("generateLink fehlgeschlagen", e2?.status ?? "ohne Status");
