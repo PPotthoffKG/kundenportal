@@ -9,7 +9,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const PORTAL = "https://portal.ppotthoff.io";
-const ERP_ADRESSE = Deno.env.get("ERP_ADRESSE") ?? "https://ppotthoffkg.github.io/erp/";
+const ERP_ADRESSE = Deno.env.get("ERP_ADRESSE") ?? "https://erp.ppotthoff.io/";
 const CORS = {
   "Access-Control-Allow-Origin": PORTAL,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
